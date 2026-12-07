@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Maui.Controls.Shapes;
-using Plugin.LocalNotification;
 namespace WeekPlanner;
 
 public class Category { public string Name { get; set; } = ""; public string Color { get; set; } = "#888888"; }
@@ -59,38 +58,38 @@ public static class Store
         ["Pink"] = "#F472B6", ["Orange"] = "#FB923C", ["Red"] = "#F87171", ["Blue"] = "#60A5FA" };
     public static readonly string[] Units = { "minutes", "hours", "days" };
 
-    public static async Task<bool> EnsureNotif()
-    {
-        try
-        {
-            await LocalNotificationCenter.Current.RequestNotificationPermission(new NotificationPermission { Android = { RequestPermissionToScheduleExactAlarm = true } });
-            return await LocalNotificationCenter.Current.AreNotificationsEnabled();
-        }
-        catch { return false; }
-    }
-    static Task Fire(int id, string title, string text, DateTime at) =>
-        LocalNotificationCenter.Current.Show(new NotificationRequest { NotificationId = id, Title = title, Description = text, Schedule = new NotificationRequestSchedule { NotifyTime = at } });
+    static global::Android.Content.Context Ctx => global::Android.App.Application.Context;
+    public static Task<bool> EnsureNotif() => Task.FromResult(Notifier.Enabled(Ctx));
+    public static void RescheduleAll() { foreach (var t in D.Tasks) ScheduleNow(t); }
+    public static Task<string> Schedule(TaskItem t) => Task.FromResult(ScheduleNow(t));
 
-    public static async Task<string> Schedule(TaskItem t)
+    static string ScheduleNow(TaskItem t)
     {
         try
         {
-            LocalNotificationCenter.Current.Cancel(t.Id);
+            Notifier.Cancel(Ctx, t.Id);
             if (!t.Remind || t.Done) return null;
             var span = t.Unit == "days" ? TimeSpan.FromDays(t.Amount) : t.Unit == "hours" ? TimeSpan.FromHours(t.Amount) : TimeSpan.FromMinutes(t.Amount);
             var at = t.When - span;
             if (at <= DateTime.Now) return $"Saved, but the reminder time ({at:d MMM HH:mm}) is already in the past, so no notification was scheduled.";
-            if (!await EnsureNotif()) return "Saved, but notifications are blocked. Allow them for Week Planner in Android settings.";
-            await Fire(t.Id, t.Title, $"{t.Category} • {t.When.ToString("ddd d MMM " + TimeFmt)}", at);
-            return null;
+            var hex = D.Categories.FirstOrDefault(c => c.Name == t.Category)?.Color ?? "#8B7CF6";
+            var lead = $"{t.Amount} {(t.Amount == 1 ? t.Unit.TrimEnd('s') : t.Unit)} to go";
+            var text = $"{t.Category}{(t.Subject != "" ? " · " + t.Subject : "")} · due {t.When.ToString("ddd d MMM " + TimeFmt)}";
+            var big = text + (string.IsNullOrWhiteSpace(t.Notes) ? "" : "\n" + t.Notes);
+            var letter = string.IsNullOrEmpty(t.Category) ? "•" : t.Category.Substring(0, 1).ToUpper();
+            Notifier.Set(Ctx, new DateTimeOffset(at).ToUnixTimeMilliseconds(), t.Id, t.Title, text, lead, big, hex, letter);
+            return Notifier.Enabled(Ctx) ? null : "Saved, but notifications are blocked. Allow them for Week Planner in Android settings.";
         }
         catch (Exception e) { return "Saved, but the reminder failed: " + e.Message; }
     }
-    public static async Task<string> Test()
+    public static Task<string> Test()
     {
-        if (!await EnsureNotif()) return "Notifications are blocked. Allow them for Week Planner in Android settings.";
-        try { await Fire(999999, "Week Planner test", "Notifications work!", DateTime.Now.AddSeconds(10)); return "Test notification arrives in 10 seconds. Close the app or lock the phone to test properly."; }
-        catch (Exception e) { return "Failed: " + e.Message; }
+        try
+        {
+            Notifier.Set(Ctx, DateTimeOffset.Now.AddSeconds(10).ToUnixTimeMilliseconds(), 999999, "Week Planner test", "Notifications work!", "test", "Notifications work! This is how your reminders will look.", "#8B7CF6", "W");
+            return Task.FromResult(Notifier.Enabled(Ctx) ? "Test arrives in 10 seconds. Lock your phone to test properly." : "Notifications are blocked. Tap 'Open Android notification settings' and turn them on.");
+        }
+        catch (Exception e) { return Task.FromResult("Failed: " + e.Message); }
     }
 }
 
@@ -196,7 +195,7 @@ public class TaskPage : ContentPage
             T.L("NOTES"), notes,
             new HorizontalStackLayout { Spacing = 8, Margin = new Thickness(0, 8), Children = { new Label { Text = "Done", VerticalOptions = LayoutOptions.Center }, done } },
             new HorizontalStackLayout { Spacing = 8, Children = { T.Btn("Cancel", () => Navigation.PopAsync()), T.Btn("Save", async () => await Save(), true) } } } };
-        if (t != null) lay.Add(T.Btn("Delete task", () => { LocalNotificationCenter.Current.Cancel(t.Id); Store.D.Tasks.Remove(t); Store.Save(); Navigation.PopAsync(); }));
+        if (t != null) lay.Add(T.Btn("Delete task", () => { Notifier.Cancel(global::Android.App.Application.Context, t.Id); Store.D.Tasks.Remove(t); Store.Save(); Navigation.PopAsync(); }));
         Content = new ScrollView { Content = lay };
     }
 
@@ -271,6 +270,7 @@ public class SettingsPage : ContentPage
         Content = new ScrollView { Content = new VerticalStackLayout { Spacing = 14, Padding = 16, Children = {
             Row("Week starts on Sunday", sun), Row("24-hour clock", h24), Row("Reminder on for new tasks", rem),
             new Label { Text = "Default reminder before task:", TextColor = T.Muted }, new HorizontalStackLayout { Spacing = 8, Children = { amt, unit } },
+            T.Btn("Open Android notification settings", () => Notifier.OpenSettings(global::Android.App.Application.Context)),
             T.Btn("Send test notification (10s)", async () => await DisplayAlert("Test", await Store.Test(), "OK"), true) } } };
     }
 }

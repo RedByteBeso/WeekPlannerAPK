@@ -9,13 +9,13 @@
     <Nullable>disable</Nullable>
     <ApplicationTitle>Week Planner</ApplicationTitle>
     <ApplicationId>com.weekplanner.app</ApplicationId>
-    <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>3.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <SkipValidateMauiImplicitPackageReferences>true</SkipValidateMauiImplicitPackageReferences>
   </PropertyGroup>
   <ItemGroup>
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" />
-    <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" />
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0F1226" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0F1226" BaseSize="128,128" />
   </ItemGroup>
 </Project>
