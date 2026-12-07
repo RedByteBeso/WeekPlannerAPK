@@ -31,7 +31,7 @@ public class Data
 
 public static class Store
 {
-    static string P => Path.Combine(FileSystem.AppDataDirectory, "planner.json");
+    static string P => System.IO.Path.Combine(FileSystem.AppDataDirectory, "planner.json");
     public static Data D = Load();
     static Data Load() { try { return JsonSerializer.Deserialize<Data>(File.ReadAllText(P)) ?? new(); } catch { return new(); } }
     public static void Save() => File.WriteAllText(P, JsonSerializer.Serialize(D));
@@ -153,7 +153,7 @@ public class TaskPage : ContentPage
         if (string.IsNullOrWhiteSpace(title.Text)) { await DisplayAlert("Oops", "Give it a title", "OK"); return; }
         var t = task;
         if (t == null) { t = new TaskItem { Id = Random.Shared.Next(1, int.MaxValue) }; Store.D.Tasks.Add(t); }
-        t.Title = title.Text; t.Notes = notes.Text ?? ""; t.When = date.Date + time.Time;
+        t.Title = title.Text; t.Notes = notes.Text ?? ""; t.When = (date.Date + time.Time) ?? DateTime.Today.AddHours(12);
         t.Category = cat.SelectedItem as string ?? ""; t.Remind = remind.IsToggled; t.Done = done.IsToggled;
         t.Amount = int.TryParse(amount.Text, out var a) ? a : 3; t.Unit = unit.SelectedItem as string ?? "hours";
         Store.Save(); Store.Schedule(t);
